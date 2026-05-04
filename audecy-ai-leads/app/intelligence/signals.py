@@ -1,3 +1,5 @@
+import re
+
 def extract_signals(text: str) -> list:
     """
     Extract signals from text (bio + captions).
@@ -5,6 +7,11 @@ def extract_signals(text: str) -> list:
     """
     text = text.lower()
     signals = []
+    
+    # Extract actual hashtags used in the text
+    hashtags = re.findall(r'#\w+', text)
+    for tag in hashtags:
+        signals.append(f"Hashtag: {tag}")
     
     # Common startup/builder regions
     regions = ["india", "singapore", "uk", "us", "london", "new york", "bangalore", "sf", "san francisco"]

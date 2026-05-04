@@ -4,6 +4,7 @@ import pandas as pd
 from pathlib import Path
 import sys
 import os
+import subprocess
 from dotenv import load_dotenv
 
 # Ensure app package can be imported
@@ -18,6 +19,22 @@ load_dotenv(BASE_DIR / ".env")
 st.set_page_config(page_title="Audecy AI Leads Dashboard", layout="wide")
 
 st.title("Audecy AI Lead Engine Dashboard")
+
+# --- Engine Status & Control ---
+status_file = BASE_DIR / "engine_status.txt"
+pid_file = BASE_DIR / "engine_pid.txt"
+
+if not status_file.exists():
+    status_file.write_text("STOPPED")
+
+current_status = status_file.read_text().strip()
+
+if current_status == "RUNNING":
+    st.info("🟢 **Engine Status:** RUNNING - Scraping and analyzing leads in the background.")
+elif current_status == "WAITING":
+    st.warning("⏳ **Engine Status:** WAITING - Mandatory rate-limit pause between cycles.")
+else:
+    st.error("🛑 **Engine Status:** STOPPED - The engine is currently paused.")
 
 # --- Error Handling & Config Status ---
 def check_config():
@@ -81,6 +98,9 @@ if not leads_df.empty:
     # Interactive table for leads
     st.dataframe(
         leads_df[["username", "score", "source_value", "overview", "post_link", "created_at"]],
+        column_config={
+            "post_link": st.column_config.LinkColumn("Instagram Post", display_text="View Post")
+        },
         hide_index=True
     )
 else:
@@ -90,6 +110,38 @@ else:
 st.sidebar.title("Controls")
 if st.sidebar.button("🔄 Refresh Data"):
     st.cache_data.clear()
+    st.rerun()
+
+st.sidebar.subheader("Engine Controls")
+colA, colB = st.sidebar.columns(2)
+if colA.button("▶️ Start"):
+    status_file.write_text("RUNNING")
+    
+    # Launch the process exactly like running it in the terminal
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
+    run_script = str(BASE_DIR / "app" / "loop" / "run.py")
+    
+    process = subprocess.Popen([sys.executable, run_script], cwd=str(BASE_DIR), env=env)
+    pid_file.write_text(str(process.pid))
+    
+    st.sidebar.success("Engine process started!")
+    st.rerun()
+    
+if colB.button("🛑 Stop"):
+    status_file.write_text("STOPPED")
+    
+    # Kill the process like Ctrl+C
+    if pid_file.exists():
+        try:
+            pid = pid_file.read_text().strip()
+            if pid:
+                subprocess.run(["taskkill", "/F", "/T", "/PID", pid], capture_output=True)
+        except Exception as e:
+            st.sidebar.error(f"Could not stop process: {e}")
+        pid_file.unlink(missing_ok=True)
+        
+    st.sidebar.warning("Engine process stopped!")
     st.rerun()
 
 st.sidebar.markdown("---")

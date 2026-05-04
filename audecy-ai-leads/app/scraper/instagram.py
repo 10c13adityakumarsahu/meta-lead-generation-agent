@@ -27,12 +27,22 @@ class InstagramScraper:
     def _login(self):
         if self.username and self.password:
             try:
-                print(f"[*] Logging into Instagram as {self.username}...")
-                self.L.login(self.username, self.password)
+                # Try loading an existing session first
+                self.L.load_session_from_file(self.username)
                 self.is_logged_in = True
-                print("[+] Login successful.")
-            except Exception as e:
-                print(f"[!] Login failed: {e}. Scraping may be limited.")
+                print(f"[+] Loaded saved session for {self.username}.")
+            except FileNotFoundError:
+                try:
+                    print(f"[*] No saved session found. Logging into Instagram as {self.username}...")
+                    self.L.login(self.username, self.password)
+                    self.L.save_session_to_file()
+                    self.is_logged_in = True
+                    print("[+] Login successful and session saved.")
+                except instaloader.exceptions.TwoFactorAuthRequiredException:
+                    print("[!] Two-factor authentication required. Please run `instaloader -l username` in your terminal to login and save the session, then try again.")
+                except Exception as e:
+                    print(f"[!] Login failed: {e}")
+                    print(f"[!] TIP: If Instagram requires a checkpoint, run `instaloader -l {self.username}` in your terminal to verify your account, or use a browser cookie import script.")
         else:
             print("[!] IG_USERNAME and IG_PASSWORD not set in .env. Using anonymous mode (very limited).")
 
@@ -45,23 +55,22 @@ class InstagramScraper:
     def scrape_hashtag(self, tag: str, limit: int):
         self._delay()
         clean_tag = tag.strip('#')
-        print(f"[*] Scraping real hashtag #{clean_tag} (limit {limit})...")
+        print(f"[*] Crawling real Instagram posts for #{clean_tag} (limit {limit})...")
         
         scraped_posts = []
         try:
-            # Fetch the hashtag
+            # Crawl directly from Meta/Instagram
             hashtag = instaloader.Hashtag.from_name(self.L.context, clean_tag)
             
-            # Iterate through recent posts
             count = 0
-            for post in hashtag.get_recent_posts():
+            posts_iterator = hashtag.get_top_posts()
+            
+            for post in posts_iterator:
                 if count >= limit:
                     break
                     
-                # We need user details. Note: Getting profile takes an extra request.
                 profile = post.owner_profile
                 
-                # Exclude private profiles
                 if profile.is_private:
                     continue
                     
@@ -75,10 +84,13 @@ class InstagramScraper:
                 })
                 
                 count += 1
-                self._delay() # Sleep between individual posts to be safe
+                self._delay() # Sleep between posts to respect rate limits
                 
         except instaloader.exceptions.InstaloaderException as e:
-            print(f"[!] Instaloader error on {tag}: {e}")
+            print(f"[!] Meta/Instagram blocked the crawl for #{clean_tag}: {e}")
+            print("[!] If you see a 403 error, Meta is aggressively blocking hashtag API access for this session.")
+        except Exception as e:
+            print(f"[!] Unexpected crawl error for #{clean_tag}: {e}")
             
         return scraped_posts
 

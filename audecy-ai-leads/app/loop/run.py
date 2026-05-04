@@ -41,9 +41,17 @@ def run_loop():
         db.add_target(target_type="hashtag", target_value=tag)
     
     cycle = 1
-    max_cycles = 2  # Set a limit for demonstration/MVP
+    status_file = BASE_DIR / "engine_status.txt"
     
-    while cycle <= max_cycles:
+    while True:
+        # Check engine status
+        if status_file.exists() and status_file.read_text().strip() == "STOPPED":
+            print("🛑 Engine is STOPPED. Waiting for Start signal from dashboard...")
+            time.sleep(5)
+            continue
+            
+        # Set running status
+        status_file.write_text("RUNNING")
         # Fetch targets from DB instead of memory
         active_db_targets = db.get_active_targets(limit=3)
         current_targets = [t['target_value'] for t in active_db_targets]
@@ -52,7 +60,7 @@ def run_loop():
             print("⚠️ No active targets found in registry! Stopping loop.")
             break
             
-        print(f"\n--- 🔄 Cycle {cycle}/{max_cycles} ---")
+        print(f"\n--- 🔄 Cycle {cycle} ---")
         print(f"🎯 Current Targets from Registry: {current_targets}")
         
         requests_this_cycle = 0
@@ -118,11 +126,12 @@ def run_loop():
             if db.add_target("hashtag", tag, "pending"):
                 print(f"   ➕ Added new target to registry: {tag}")
         
-        # 10. Sleep between cycles to avoid rate limits
-        if cycle < max_cycles:
-            delay = 3 # Fast delay for testing MVP
-            print(f"💤 Cycle complete. Sleeping for {delay} seconds before next cycle...")
-            time.sleep(delay)
+        # 10. Mandatory wait between cycles to avoid rate limits
+        delay = 30 # Mandatory 30-second wait between full cycles
+        print(f"💤 Cycle complete. Entering mandatory waiting period for {delay} seconds...")
+        status_file.write_text("WAITING")
+        time.sleep(delay)
+        status_file.write_text("RUNNING")
             
         cycle += 1
         
